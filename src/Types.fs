@@ -45,8 +45,12 @@ module Types =
     type Msg =
     | ClickBeat of beatIndex: Beats * lane: Lane
     | InputText of string
-    | InsertSectionLabel
-    | RemoveSectionLabel
+    | EditSection of Bars
+    | SetSectionName of string
+    | SetPadding of Bars
+    | SaveSection
+    | RemoveSectionLabel of Bars
+    | CancelSection
     | Commit
     | Cancel        
             
@@ -55,13 +59,13 @@ module Types =
         lyrics: Map<Beats, LyricEvent>
         chords: Map<Beats, ChordEvent>
         sections: Map<Bars, SectionEvent>
+        sectionDraft: (Bars * SectionEvent) option
         draft: string option
     }
 
     type RenderContext = {
         beatsPerMeasure: Beats
         barsPerRow: Bars
-        padBars: Bars
-        maxRows: int
+        totalBars: Bars
         dispatch: Msg -> unit
     }

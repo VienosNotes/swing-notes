@@ -1,4 +1,4 @@
-﻿module App.components.ScoreParts
+module App.components.ScoreParts
 
 
 open System
@@ -67,6 +67,7 @@ let beatCell ctx model (beatIndex: Beats) =
         prop.style ([
             style.position.relative
             style.width beatWidthPx
+            style.minWidth 0
             style.height beatHeightPx
             style.display.flex
             style.alignItems.center
@@ -76,6 +77,7 @@ let beatCell ctx model (beatIndex: Beats) =
             style.color "gray"
         ] @ (buildStyle text))
         
+        prop.title $"第{beatIndex.v / ctx.beatsPerMeasure.v + 1}小節 第{beatIndex.v % ctx.beatsPerMeasure.v + 1}拍のコード"
         prop.onClick (fun _ -> ctx.dispatch (ClickBeat(beatIndex, Chord)))
         
         prop.children [
@@ -110,11 +112,12 @@ let lyricCell ctx (model:Model) beatIndex =
             style.wordBreak.breakAll
             style.bottom 0
             style.left ((beatIndex % ctx.beatsPerMeasure).v * (beatWidthPx + 1))
-            style.minWidth 500
+            style.width beatWidthPx
             style.minHeight 24
             style.zIndex beatIndex.v
         ]
         
+        prop.title $"第{beatIndex.v / ctx.beatsPerMeasure.v + 1}小節 第{beatIndex.v % ctx.beatsPerMeasure.v + 1}拍の歌詞"
         prop.onClick (fun _ -> ctx.dispatch (ClickBeat(beatIndex, Lyric)))
         
         prop.children [
@@ -157,35 +160,108 @@ let bar (ctx: RenderContext) model (barIndex: Bars) =
                 ]
         ]
 
-let rowView ctx model  rowIndex =
-    hStack
-        [
-            style.gap 0           // StackPanel の Margin 相当
-            style.padding 6
-        ]
-        [
-            Html.div [
-                prop.style [
-                    style.width 30
-                    style.textAlign.left
-                    style.color "darkgray"
-                    style.fontSize 12
-                    style.fontStyle.italic
-                    style.fontFamily "Times New Roman, serif"
-                ]
-                prop.text $"#{rowIndex * ctx.barsPerRow.v + 1}"
-            ]
-            (hStack []
-            [
-                for i in 0..(ctx.barsPerRow.v - 1) -> bar ctx model (Bars (rowIndex*ctx.barsPerRow.v + i))        
-            ])
-        ]
-        
-let sectionView ctx model  =
-    vStack
-        [
+type ScoreRow = {
+    first: Bars
+    count: int
+    padding: int
+}
 
+let layoutRows (ctx: RenderContext) (sections: Map<Bars, SectionEvent>) =
+    // Only real bars advance the score position. Padding belongs to the first row.
+    let boundaries =
+        [ yield 0
+          for KeyValue(index, _) in sections do
+              if index.v > 0 && index.v < ctx.totalBars.v then yield index.v
+          yield ctx.totalBars.v ]
+    [ for start, stop in List.pairwise boundaries do
+          let mutable first = start
+          let mutable padding =
+              match Map.tryFind (Bars start) sections with
+              | Some section -> max 0 (min (ctx.barsPerRow.v - 1) section.padding.v)
+              | None -> 0
+          while first < stop do
+              let count = min (stop - first) (ctx.barsPerRow.v - padding)
+              yield { first = Bars first; count = count; padding = padding }
+              first <- first + count
+              padding <- 0 ]
+
+let sectionEditor ctx (index: Bars) (section: SectionEvent) existing =
+    Html.form [
+        prop.className "section-editor"
+        prop.onSubmit (fun ev -> ev.preventDefault(); ctx.dispatch SaveSection)
+        prop.onKeyDown (fun ev -> if ev.key = "Escape" then ctx.dispatch CancelSection)
+        prop.children [
+            Html.strong $"第{index.v + 1}小節"
+            Html.input [
+                prop.autoFocus true
+                prop.placeholder "セクション名"
+                prop.ariaLabel "セクション名"
+                prop.value section.name
+                prop.onChange (fun (s: string) -> ctx.dispatch (SetSectionName s))
+            ]
+            Html.label [
+                Html.span "先頭の余白 "
+                Html.select [
+                    prop.value (string section.padding.v)
+                    prop.onChange (fun (s: string) -> ctx.dispatch (SetPadding (Bars (int s))))
+                    prop.children [
+                        for i in 0 .. ctx.barsPerRow.v - 1 ->
+                            Html.option [ prop.value (string i); prop.text $"{i}小節" ]
+                    ]
+                ]
+            ]
+            Html.button [
+                prop.type'.submit
+                prop.disabled (String.IsNullOrWhiteSpace section.name)
+                prop.text (if existing then "保存" else "追加")
+            ]
+            Html.button [
+                prop.type'.button
+                prop.onClick (fun _ -> ctx.dispatch CancelSection)
+                prop.text "キャンセル"
+            ]
+            if existing then
+                Html.button [
+                    prop.type'.button
+                    prop.className "remove-section"
+                    prop.onClick (fun _ -> ctx.dispatch (RemoveSectionLabel index))
+                    prop.text "セクションを削除"
+                ]
         ]
-        [
-            for i in 0..(ctx.maxRows-1) -> rowView ctx model i
+    ]
+
+let barWidth ctx = ctx.beatsPerMeasure.v * (beatWidthPx + 1) + 1
+
+let barWithLabel ctx model (index: Bars) =
+    let section = Map.tryFind index model.sections
+    vStack [ style.width (barWidth ctx) ] [
+        Html.button [
+            prop.className (if section.IsSome then "section-label" else "section-add")
+            prop.title $"第{index.v + 1}小節のセクションを編集"
+            prop.text (match section with Some s -> s.name | None -> "＋ セクション")
+            prop.onClick (fun _ -> ctx.dispatch (EditSection index))
         ]
+        bar ctx model index
+    ]
+
+let rowView ctx model row =
+    hStack [ style.padding 6 ] [
+        Html.div [
+            prop.className "row-number"
+            prop.text $"#{row.first.v + 1}"
+        ]
+        hStack [ style.marginLeft (row.padding * barWidth ctx) ] [
+            for i in 0 .. row.count - 1 ->
+                barWithLabel ctx model (Bars (row.first.v + i))
+        ]
+    ]
+
+let sectionView ctx model =
+    vStack [ style.width (42 + ctx.barsPerRow.v * barWidth ctx) ] [
+        for row in layoutRows ctx model.sections do
+            match model.sectionDraft with
+            | Some (index, section) when index.v >= row.first.v && index.v < row.first.v + row.count ->
+                sectionEditor ctx index section (Map.containsKey index model.sections)
+            | _ -> ()
+            rowView ctx model row
+    ]

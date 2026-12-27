@@ -13,6 +13,26 @@ module Main =
     
     let update msg model =
         match msg with
+        | EditSection bar ->
+            let section =
+                model.sections
+                |> Map.tryFind bar
+                |> Option.defaultWith (fun () ->
+                    { id = System.Guid.NewGuid(); name = ""; padding = Bars 0 })
+            { model with sectionDraft = Some (bar, section) }
+        | SetSectionName name ->
+            { model with sectionDraft = model.sectionDraft |> Option.map (fun (bar, s) -> bar, { s with name = name }) }
+        | SetPadding padding ->
+            { model with sectionDraft = model.sectionDraft |> Option.map (fun (bar, s) -> bar, { s with padding = padding }) }
+        | SaveSection ->
+            match model.sectionDraft with
+            | Some (bar, s) when not (System.String.IsNullOrWhiteSpace s.name) ->
+                { model with sections = Map.add bar { s with name = s.name.Trim() } model.sections
+                             sectionDraft = None }
+            | _ -> model
+        | RemoveSectionLabel bar ->
+            { model with sections = Map.remove bar model.sections; sectionDraft = None }
+        | CancelSection -> { model with sectionDraft = None }
         | ClickBeat(beatIndex, lane) -> {
             model with cursor = Some { beatIndex = beatIndex; lane = lane }
                        draft = match lane with
@@ -32,16 +52,18 @@ module Main =
             | _ -> { model with cursor = None; draft = None }
         | Cancel -> { model with cursor = None; draft = None }
 
-    [<ReactComponent>]
-    let El() =
-        importSideEffects "./App.css"
-        let initModel = {
+    let initModel = {
+            sectionDraft = None
             cursor = None
             draft = None
             lyrics = Map.empty
             chords = Map.empty
             sections = Map.empty
         }
+
+    [<ReactComponent>]
+    let El() =
+        importSideEffects "./App.css"
         let model, dispatch =
             React.useReducer(
                 (fun (model: Model) (msg: Msg) -> update msg model),
@@ -51,8 +73,7 @@ module Main =
         let defaultCtx = {
             beatsPerMeasure = Beats 4
             barsPerRow = Bars 4
-            maxRows = 20
-            padBars = Bars 0
+            totalBars = Bars 80
             dispatch = dispatch
         }
         
