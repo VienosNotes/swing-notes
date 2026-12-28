@@ -7,11 +7,16 @@ open App.components
 open App.components.Primitives
 open App.components.Themes
 open Feliz
+open Fable.Core
 
-let lyricInputOverlay ctx model beatIndex =
+[<Fable.Core.Emit("($0.nativeEvent?.isComposing || $0.keyCode === 229)")>]
+let private composing (ev: Browser.Types.KeyboardEvent) : bool = jsNative
+
+let lyricInputOverlay ctx (model: Model) beatIndex =
     Html.input [
         prop.value (model.draft |> Option.defaultValue String.Empty)
         prop.autoFocus true
+        prop.onClick (fun ev -> ev.stopPropagation())
         
         prop.onChange (fun (ev:Browser.Types.Event) ->
             let value = (ev.currentTarget :?> Browser.Types.HTMLInputElement).value |> string
@@ -20,6 +25,7 @@ let lyricInputOverlay ctx model beatIndex =
         
         prop.onKeyDown (fun ev ->
             match ev.key with
+            | _ when composing ev -> ()
             | "Enter" ->
                 ev.preventDefault()
                 ctx.dispatch Commit
@@ -51,7 +57,7 @@ let lyricInputOverlay ctx model beatIndex =
         ]
     ]
     
-let beatCell ctx model (beatIndex: Beats) =
+let beatCell ctx (model: Model) (beatIndex: Beats) =
     let isEditing i lane =
         model.cursor = Some { beatIndex = i; lane = lane }
         
@@ -171,8 +177,8 @@ let layoutRows (ctx: RenderContext) (sections: Map<Bars, SectionEvent>) =
     let boundaries =
         [ yield 0
           for KeyValue(index, _) in sections do
-              if index.v > 0 && index.v < ctx.totalBars.v then yield index.v
-          yield ctx.totalBars.v ]
+              if index.v > 0 && index.v < ctx.editableBars.v then yield index.v
+          yield ctx.editableBars.v ]
     [ for start, stop in List.pairwise boundaries do
           let mutable first = start
           let mutable padding =
@@ -189,7 +195,8 @@ let sectionEditor ctx (index: Bars) (section: SectionEvent) existing =
     Html.form [
         prop.className "section-editor"
         prop.onSubmit (fun ev -> ev.preventDefault(); ctx.dispatch SaveSection)
-        prop.onKeyDown (fun ev -> if ev.key = "Escape" then ctx.dispatch CancelSection)
+        prop.onKeyDown (fun ev ->
+            if ev.key = "Escape" && not (composing ev) then ctx.dispatch CancelSection)
         prop.children [
             Html.strong $"第{index.v + 1}小節"
             Html.input [
@@ -237,6 +244,7 @@ let barWithLabel ctx model (index: Bars) =
     vStack [ style.width (barWidth ctx) ] [
         Html.button [
             prop.className (if section.IsSome then "section-label" else "section-add")
+            prop.disabled model.sectionDraft.IsSome
             prop.title $"第{index.v + 1}小節のセクションを編集"
             prop.text (match section with Some s -> s.name | None -> "＋ セクション")
             prop.onClick (fun _ -> ctx.dispatch (EditSection index))
@@ -263,5 +271,8 @@ let sectionView ctx model =
             | Some (index, section) when index.v >= row.first.v && index.v < row.first.v + row.count ->
                 sectionEditor ctx index section (Map.containsKey index model.sections)
             | _ -> ()
-            rowView ctx model row
+            Html.div [
+                if model.sectionDraft.IsSome then prop.custom ("inert", "")
+                prop.children [ rowView ctx model row ]
+            ]
     ]

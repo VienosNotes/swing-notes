@@ -42,6 +42,11 @@ module Types =
         padding: Bars
     }
 
+    type Editing =
+    | Idle
+    | EditingBeat of Cursor * draft: string
+    | EditingSection of Bars * SectionEvent
+
     type Msg =
     | ClickBeat of beatIndex: Beats * lane: Lane
     | InputText of string
@@ -51,21 +56,29 @@ module Types =
     | SaveSection
     | RemoveSectionLabel of Bars
     | CancelSection
+    | SetSongLength of Bars
     | Commit
     | Cancel        
             
     type Model = {
-        cursor: Cursor option
+        editing: Editing
+        songLength: Bars
+        editableBars: Bars
         lyrics: Map<Beats, LyricEvent>
         chords: Map<Beats, ChordEvent>
         sections: Map<Bars, SectionEvent>
-        sectionDraft: (Bars * SectionEvent) option
-        draft: string option
     }
+    with
+        member this.cursor =
+            match this.editing with EditingBeat (cursor, _) -> Some cursor | _ -> None
+        member this.draft =
+            match this.editing with EditingBeat (_, text) -> Some text | _ -> None
+        member this.sectionDraft =
+            match this.editing with EditingSection (bar, section) -> Some (bar, section) | _ -> None
 
     type RenderContext = {
         beatsPerMeasure: Beats
         barsPerRow: Bars
-        totalBars: Bars
+        editableBars: Bars
         dispatch: Msg -> unit
     }
