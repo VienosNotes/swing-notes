@@ -6,17 +6,27 @@ on:
   pull_request:
     branches: [ "main" ]
 
+permissions:
+  contents: read
+
 jobs:
   build:
     runs-on: ubuntu-latest
 
     steps:
-    - uses: actions/checkout@v2
-    - name: Set up Node.js
-      uses: actions/setup-node@v2
+    - uses: actions/checkout@v6
+    - uses: actions/setup-node@v6
       with:
-        node-version: '18'
+        node-version: '22'
+    # vite-plugin-fable builds its F# daemon during npm install.
+    - uses: actions/setup-dotnet@v5
+      with:
+        dotnet-version: '10.0.x'
+    - name: Check SDK
+      run: dotnet --version
     - name: Install dependencies
-      run: npm i
+      run: npm install
     - name: Run tests
-      run: npm run test
+      run: npm test
+    - name: Build
+      run: npm run build
