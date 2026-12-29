@@ -1,11 +1,9 @@
-const natural = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 }
+import { normalize, parseChord, pitch } from './chord.js'
 const sharps = 'C C# D D# E F F# G G# A A# B'.split(' ')
 const flats = 'C Db D Eb E F Gb G Ab A Bb B'.split(' ')
 const majorKeys = 'C Db D Eb E F F# G Ab A Bb B'.split(' ')
 const minorKeys = 'C C# D Eb E F F# G G# A Bb B'.split(' ')
 const mod = n => ((n % 12) + 12) % 12
-const normalize = s => s.replaceAll('♯', '#').replaceAll('♭', 'b')
-const pitch = note => mod(natural[note[0]] + (note[1] === '#' ? 1 : note[1] === 'b' ? -1 : 0))
 
 export function parseKey(value) {
   const match = /^([A-Ga-g])([#b]?)\s*(M|maj(?:or)?|m|min(?:or)?)?$/.exec(normalize(value.trim()))
@@ -34,7 +32,7 @@ function spellings(key) {
   scale.forEach((interval, i) => {
     const letter = letters[(first + i) % 7]
     const pc = mod(pitch(key.tonic) + interval)
-    const delta = mod(pc - natural[letter])
+    const delta = mod(pc - pitch(letter))
     if (delta === 0 || delta === 1 || delta === 11) {
       names[pc] = letter + (delta === 0 ? '' : delta === 1 ? '#' : 'b')
     }
@@ -42,14 +40,11 @@ function spellings(key) {
   return names
 }
 
-// Match the entire symbol so free text such as "Bridge" stays intact.
-const symbol = /^(\s*)([A-G][#b♯♭]?)((?:maj|min|dim|aug|sus|add|omit|alt|no|m|M|Δ|ø|°|[+(),-]|6\/9|[#b♯♭]?\d)*)(?:\/([A-G][#b♯♭]?))?(\s*)$/
-
 function transform(text, steps, names) {
-  const match = symbol.exec(text)
-  if (!match) return text
-  const [, before, root, suffix, bass, after] = match
-  const move = note => names[mod(pitch(normalize(note)) + steps)]
+  const chord = parseChord(text)
+  if (!chord) return text
+  const { before, root, suffix, bass, after } = chord
+  const move = note => names[mod(pitch(note) + steps)]
   return before + move(root) + suffix + (bass ? '/' + move(bass) : '') + after
 }
 

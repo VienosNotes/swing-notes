@@ -43,4 +43,5 @@ test('edit sections without moving an existing chord', async () => {
   expect(beat('歌詞').textContent).toBe('あ')
   expect(screen.getByLabelText('曲の長さ').value).toBe('8')
   expect(screen.getByLabelText('曲の長さ').disabled).toBe(false)
+  await screen.findByText('保存済み')
 })

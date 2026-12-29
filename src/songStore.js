@@ -65,6 +65,17 @@ function repository(db) {
   }
   return {
     close: () => db.close(),
+    readSimplify() {
+      return transaction((_, settings) => {
+        const req = settings.get('simplify')
+        return () => req.result
+      })
+    },
+    writeSimplify(preferences) {
+      return transaction((_, settings) => {
+        settings.put(preferences, 'simplify')
+      })
+    },
     readView(id) {
       return transaction((_, settings) => {
         const req = settings.get('view:' + id)

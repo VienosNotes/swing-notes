@@ -5,6 +5,8 @@ import { analyzeMidi, MAX_MIDI_BYTES } from './midi'
 import MidiPreview from './MidiPreview'
 import KeyPicker from './KeyPicker'
 import { chordView } from './chordView'
+import { chordSummary, defaults } from './simplify'
+import SimplifyPanel from './SimplifyPanel'
 
 const standard = { transpose: 0, capo: 0 }
 
@@ -36,6 +38,7 @@ export function useSongs(options) {
   const [status, setStatus] = useState('')
   const [active, setActive] = useState(null)
   const [settings, setSettings] = useState(standard)
+  const [simplify, setSimplify] = useState(defaults)
   const view = React.useMemo(() => chordView(active?.meta.key ?? '', settings), [active?.meta.key, settings])
   const file = useRef(null)
   const midiFile = useRef(null)
@@ -68,6 +71,7 @@ export function useSongs(options) {
     connect().then(async store => {
       if (closed) return store.close()
       db.current = store
+      setSimplify(await store.readSimplify() ?? defaults)
       await load()
     }).catch(() => {
       open()
@@ -82,6 +86,7 @@ export function useSongs(options) {
   const snapshot = React.useMemo(() => active && ({
     ...active.meta, score: convertDraft(encode(active.model), active.draftToOriginal),
   }), [active, encode])
+  const summary = React.useMemo(() => chordSummary(snapshot?.score, view, simplify), [snapshot, view, simplify])
 
   // Serialize writes, including the last blur before a song switch.
   useLayoutEffect(() => {
@@ -134,6 +139,11 @@ export function useSongs(options) {
     db.current?.writeView(active.session.id, next).catch(() => {
       setError('移調とカポの表示設定を保存できませんでした。')
     })
+  }
+
+  function changeSimplify(next) {
+    setSimplify(next)
+    db.current?.writeSimplify(next).catch(() => setError('簡略化の設定を保存できませんでした。'))
   }
 
   function readMidi(file) {
@@ -192,6 +202,7 @@ export function useSongs(options) {
           <button disabled={!settings.transpose && !settings.capo}
             onClick={() => changeView(standard)}>移調・カポをリセット</button>
         </div>
+        <SimplifyPanel settings={simplify} before={summary.before} after={summary.after} onChange={changeSimplify} />
         <LengthControl key={session.id + ':' + snapshot.score.length} score={snapshot.score} locked={locked}
           onResize={n => dispatch(n < snapshot.score.length ? trim(n) : extend(n))} />
         <div className="pair">
@@ -246,5 +257,5 @@ export function useSongs(options) {
         })} />}
     </aside>
   }
-  return { model: active?.model ?? initial, view, dispatch, render, busy: busy || !!preview, ready: !!active }
+  return { model: active?.model ?? initial, view: summary.sheet, dispatch, render, busy: busy || !!preview, ready: !!active }
 }
