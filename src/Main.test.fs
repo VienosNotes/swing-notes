@@ -5,7 +5,7 @@ open App.Types
 open App.Main
 open App.components.ScoreParts
 
-let ctx = { beatsPerMeasure = Beats 4; barsPerRow = Bars 4; editableBars = Bars 80; dispatch = ignore }
+let ctx = { chordView = originalView; beatsPerMeasure = Beats 4; barsPerRow = Bars 4; editableBars = Bars 80; dispatch = ignore }
 
 let addSection bar padding model =
     model
@@ -33,7 +33,28 @@ Jest.test("empty commits delete events but keep an explicit song end", fun () ->
     let cleared = score |> update (SetSongLength (Bars 6)) |> edit Lyric "" |> edit Chord ""
     Jest.expect(cleared.chords.IsEmpty && cleared.lyrics.IsEmpty).toBe(true)
     Jest.expect(cleared.songLength.v).toBe(6)
-    Jest.expect((cleared |> update (SetSongLength (Bars 1))).songLength.v).toBe(1)
+    Jest.expect((cleared |> update (SetSongLength (Bars 1))).songLength.v).toBe(6)
+    Jest.expect((cleared |> update (ConfirmTrim (Bars 1))).songLength.v).toBe(1)
+)
+
+Jest.test("trim only on confirmation and retain a clipped final lyric", fun () ->
+    let original =
+        { initModel with
+            lyrics = Map.ofList [ Beats 3, { text = "a"; mode = FixedLength (Beats 2) }
+                                  Beats 4, { text = "b"; mode = Auto } ]
+            chords = Map.ofList [ Beats 3, { text = "C"; automatic = false }; Beats 4, { text = "F"; automatic = false } ] }
+        |> addSection 0 2 |> addSection 1 0 |> update (SetSongLength (Bars 200))
+    let restored = original |> App.Snapshot.encode |> App.Snapshot.decode initModel
+    Jest.expect(restored.editableBars.v).toBe(200)
+    let trimmed = restored |> update (ConfirmTrim (Bars 1))
+    Jest.expect(trimmed.sections.Count).toBe(1)
+    Jest.expect(trimmed.sections.[Bars 0].padding.v).toBe(2)
+    Jest.expect(trimmed.lyrics.Count).toBe(1)
+    Jest.expect((trimmed.lyrics.[Beats 3].mode = FixedLength (Beats 1))).toBe(true)
+    Jest.expect(trimmed.chords.Count).toBe(1)
+    Jest.expect(trimmed.chords.[Beats 3].text).toBe("C")
+    let empty = trimmed |> update (ConfirmTrim (Bars 0))
+    Jest.expect(empty.chords.IsEmpty && empty.lyrics.IsEmpty && empty.sections.IsEmpty).toBe(true)
 )
 
 Jest.test("other edits cannot replace an open section draft", fun () ->

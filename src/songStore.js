@@ -1,4 +1,5 @@
-// Version 1 uses four beats per bar, with at most 80 editable bars.
+// Bound the number of rendered cells for imported and manually entered songs.
+export const MAX_BARS = 1024
 export function validateSong(song) {
   const check = ok => { if (!ok) throw new Error('曲データの形式が正しくないか、未対応のバージョンです。') }
   const text = value => typeof value === 'string'
@@ -6,7 +7,10 @@ export function validateSong(song) {
   check(song?.version === 1 && text(song.title) && text(song.key) && text(song.artist))
   check(song.bpm === null || (Number.isFinite(song.bpm) && song.bpm > 0))
   const s = song.score
-  check(integer(s?.length, 80))
+  check(integer(s?.length, MAX_BARS))
+  if (s.autoSpelling != null) {
+    check(Array.isArray(s.autoSpelling) && s.autoSpelling.every(i => integer(i, s.length * 4 - 1)))
+  }
   function section(item, limit) {
     check(integer(item?.bar, limit) && integer(item.padding, 3) && text(item.name))
     check(text(item.id) && /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(item.id))
@@ -19,17 +23,18 @@ export function validateSong(song) {
         section(event, s.length - 1)
       } else {
         check(Array.isArray(event) && integer(event[0], s.length * 4 - 1) && text(event[1]))
-        if (events === s.lyrics) check(integer(event[2], 320))
+        if (events === s.lyrics) check(integer(event[2], MAX_BARS * 4))
       }
       const position = events === s.sections ? event.bar : event[0]
       check(!seen.has(position))
       seen.add(position)
     }
   }
-  if (s.sectionDraft != null) section(s.sectionDraft, 79)
+  const editable = Math.max(80, s.length)
+  if (s.sectionDraft != null) section(s.sectionDraft, editable - 1)
   if (s.beatDraft != null) {
     const d = s.beatDraft
-    check(s.sectionDraft == null && Array.isArray(d) && integer(d[0], 319))
+    check(s.sectionDraft == null && Array.isArray(d) && integer(d[0], editable * 4 - 1))
     check(['chord', 'lyric'].includes(d[1]) && text(d[2]))
   }
   return song
@@ -60,6 +65,17 @@ function repository(db) {
   }
   return {
     close: () => db.close(),
+    readView(id) {
+      return transaction((_, settings) => {
+        const req = settings.get('view:' + id)
+        return () => req.result
+      })
+    },
+    writeView(id, view) {
+      return transaction((_, settings) => {
+        settings.put(view, 'view:' + id)
+      })
+    },
     load(id) {
       return transaction((songs, settings) => {
         const list = songs.getAll()
@@ -84,6 +100,7 @@ function repository(db) {
             settings.put(id, 'current')
           } else {
             songs.delete(id)
+            settings.delete('view:' + id)
           }
         }
       })

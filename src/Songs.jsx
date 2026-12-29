@@ -1,5 +1,18 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { connect, validateSong } from './songStore'
+import LengthControl from './LengthControl'
+import { analyzeMidi, MAX_MIDI_BYTES } from './midi'
+import MidiPreview from './MidiPreview'
+import KeyPicker from './KeyPicker'
+import { chordView } from './chordView'
+
+const standard = { transpose: 0, capo: 0 }
+
+function convertDraft(score, convert) {
+  const draft = score.beatDraft
+  if (draft?.[1] !== 'chord') return score
+  return { ...score, beatDraft: [draft[0], 'chord', convert(draft[2])] }
+}
 
 const titleOf = song => song.title.trim() || '無題の曲'
 const newId = () => Array.from(crypto.getRandomValues(new Uint32Array(4))).join('-')
@@ -14,7 +27,7 @@ function download(song) {
 }
 
 export function useSongs(options) {
-  const { initial, encode, decode, reduce } = useRef(options).current
+  const { initial, encode, decode, reduce, trim, extend } = useRef(options).current
   const db = useRef(null)
   const pending = useRef(Promise.resolve())
   const [rows, setRows] = useState([])
@@ -22,15 +35,22 @@ export function useSongs(options) {
   const [error, setError] = useState('')
   const [status, setStatus] = useState('')
   const [active, setActive] = useState(null)
+  const [settings, setSettings] = useState(standard)
+  const view = React.useMemo(() => chordView(active?.meta.key ?? '', settings), [active?.meta.key, settings])
   const file = useRef(null)
+  const midiFile = useRef(null)
+  const [preview, setPreview] = useState(null)
 
-  const open = React.useCallback((row, imported) => {
+  const open = React.useCallback((row, imported, prefs = standard) => {
     const data = row?.song ?? imported
     const { score, version, title, artist, key, bpm } = data ? validateSong(data) : empty()
-    const model = score ? decode(score) : initial
+    const initialView = chordView(key, prefs)
+    const model = score ? decode(convertDraft(score, initialView.show)) : initial
+    setSettings(prefs)
     setActive({
       session: { id: row?.id ?? newId(), revision: row?.revision ?? 0 },
       meta: { version, title, artist, key, bpm }, model, dirty: !!imported,
+      draftToOriginal: initialView.original,
     })
     setStatus(row ? '保存済み' : '新しい曲')
     setError('')
@@ -39,7 +59,8 @@ export function useSongs(options) {
   const load = React.useCallback(async id => {
     const result = await db.current.load(id)
     setRows(result.rows)
-    open(result.active)
+    const prefs = result.active && await db.current.readView(result.active.id)
+    open(result.active, null, prefs)
   }, [open])
 
   useEffect(() => {
@@ -59,7 +80,7 @@ export function useSongs(options) {
   }, [open, load])
 
   const snapshot = React.useMemo(() => active && ({
-    ...active.meta, score: encode(active.model),
+    ...active.meta, score: convertDraft(encode(active.model), active.draftToOriginal),
   }), [active, encode])
 
   // Serialize writes, including the last blur before a song switch.
@@ -103,15 +124,44 @@ export function useSongs(options) {
   function dispatch(msg) {
     setActive(old => {
       if (!old || busy) return old
-      const model = reduce({ model: old.model, msg })
-      return model === old.model ? old : { ...old, model, dirty: true }
+      const model = reduce({ model: old.model, msg, view })
+      return model === old.model ? old : { ...old, model, dirty: true, draftToOriginal: view.original }
     })
   }
 
-  function render(lengthControl) {
+  function changeView(next) {
+    setSettings(next)
+    db.current?.writeView(active.session.id, next).catch(() => {
+      setError('移調とカポの表示設定を保存できませんでした。')
+    })
+  }
+
+  function readMidi(file) {
+    if (!file) return
+    changeSong(async () => {
+      if (file.size > MAX_MIDI_BYTES) throw new Error('2 MB 以下の MIDI を選んでください。')
+      const midi = analyzeMidi(new Uint8Array(await file.arrayBuffer()))
+      const title = file.name.replace(/\.midi?$/i, '').replace(/_(Quantized|Time_Aligned).*_BPM$/i, '')
+      setError('')
+      setPreview({ midi, title })
+    })
+  }
+
+  function render() {
     if (!active) return <aside className="library">読み込み中…</aside>
     const { session, meta } = active
-    const locked = busy || !!snapshot.score.sectionDraft
+    const locked = busy || !!preview || !!snapshot.score.sectionDraft
+    const stepper = (label, field, min, max) => {
+      const n = settings[field]
+      return <div className="stepper">
+        <span>{label}</span>
+        <button aria-label={label + 'を下げる'} disabled={n <= min}
+          onClick={() => changeView({ ...settings, [field]: n - 1 })}>−</button>
+        <b>{n > 0 && field === 'transpose' ? '+' : ''}{n}</b>
+        <button aria-label={label + 'を上げる'} disabled={n >= max}
+          onClick={() => changeView({ ...settings, [field]: n + 1 })}>＋</button>
+      </div>
+    }
     const field = (label, name, placeholder) => (
       <label>{label}
         <input value={meta[name] ?? ''} placeholder={placeholder}
@@ -129,12 +179,34 @@ export function useSongs(options) {
       <fieldset disabled={locked}>
         {field('曲名', 'title', '無題の曲')}
         {field('アーティスト', 'artist', '未設定')}
-        <div className="pair">{field('キー', 'key', '例：F#m')}{field('BPM', 'bpm', '120')}</div>
-        {lengthControl}
+        <KeyPicker key={session.id} value={meta.key}
+          onChange={key => setActive(old => ({ ...old, dirty: true, meta: { ...old.meta, key } }))} />
+        {field('BPM', 'bpm', '120')}
+        <div className="pitch-view">
+          {stepper('移調', 'transpose', -12, 12)}
+          {stepper('カポ', 'capo', 0, 12)}
+          <div className="key-result">
+            <span>演奏キー <b>{view.sounding}</b></span>
+            <span>フォーム <b>{view.form}</b></span>
+          </div>
+          <button disabled={!settings.transpose && !settings.capo}
+            onClick={() => changeView(standard)}>移調・カポをリセット</button>
+        </div>
+        <LengthControl key={session.id + ':' + snapshot.score.length} score={snapshot.score} locked={locked}
+          onResize={n => dispatch(n < snapshot.score.length ? trim(n) : extend(n))} />
         <div className="pair">
           <button className="primary" onClick={() => setActive(old => ({ ...old, dirty: true }))}>曲を保存</button>
           <button onClick={() => changeSong(() => open())}>＋ 新規</button>
         </div>
+        <button className="midi-import" onClick={() => midiFile.current.click()}
+          onDragOver={e => e.preventDefault()} onDrop={e => {
+            e.preventDefault()
+            if (!locked) readMidi(e.dataTransfer.files[0])
+          }}>MIDI からコードを読み込む</button>
+        <input hidden ref={midiFile} type="file" accept=".mid,.midi,audio/midi" onChange={e => {
+          readMidi(e.target.files[0])
+          e.target.value = ''
+        }}/>
         <h2>保存した曲</h2>
         <nav aria-label="保存した曲">
           {!rows.length && <small>このブラウザに自動保存されます</small>}
@@ -167,7 +239,12 @@ export function useSongs(options) {
           }
         }}>この曲を削除</button>
       </fieldset>
+      {preview && <MidiPreview {...preview} onCancel={() => setPreview(null)}
+        onImport={song => changeSong(() => {
+          open(null, song)
+          setPreview(null)
+        })} />}
     </aside>
   }
-  return { model: active?.model ?? initial, dispatch, render, busy, ready: !!active }
+  return { model: active?.model ?? initial, view, dispatch, render, busy: busy || !!preview, ready: !!active }
 }

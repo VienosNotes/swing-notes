@@ -67,7 +67,7 @@ let beatCell ctx (model: Model) (beatIndex: Beats) =
 
     let text =
         chord
-        |> Option.map _.text
+        |> Option.map ctx.chordView.Display
         
     Html.div [
         prop.style ([

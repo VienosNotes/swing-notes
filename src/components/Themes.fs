@@ -13,11 +13,11 @@ let isValidChord (name:string option) =
     | Some s -> not (String.IsNullOrWhiteSpace(s))
     | _ -> false
 
-let buildStyle chord : IStyleAttribute list =
+let buildStyle (chord: string option) : IStyleAttribute list =
     let style = [
         style.fontFamily chordFontName
         style.fontSize (match chord with
-                        | Some s when (String.length s) > 3 -> 20
+                        | Some s when s.Length > 3 -> max 10 (82 / s.Length)
                         | _ -> 24)
         style.color "white"
         style.fontStyle.italic

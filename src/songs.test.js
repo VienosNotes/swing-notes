@@ -32,6 +32,7 @@ test('switch songs, reopen after reload, and recover an unfinished edit', async 
   change(field(/先頭の余白/), '2')
   click('追加')
   change(field('曲の長さ'), '12')
+  click('適用')
   click('曲を保存')
   await saved()
   click('＋ 新規')
@@ -89,7 +90,7 @@ test('switch songs, reopen after reload, and recover an unfinished edit', async 
   await waitFor(() => expect(field('曲名').value).toBe('別の曲'))
   confirm.mockRestore()
   expect(screen.queryByText('練習用')).toBeNull()
-  const importFile = text => fireEvent.change(document.querySelector('input[type=file]'), {
+  const importFile = text => fireEvent.change(document.querySelector('input[accept*="json"]'), {
     target: { files: [{ text: async () => text }] },
   })
   importFile('{}')

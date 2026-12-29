@@ -34,7 +34,19 @@ module Types =
 
     type ChordEvent = {
         text: string
+        automatic: bool
     }
+
+    type ChordView = {
+        show: string -> string
+        detected: string -> string
+        original: string -> string
+    }
+    with
+        member view.Display (chord: ChordEvent) =
+            if chord.automatic then view.detected chord.text else view.show chord.text
+
+    let originalView = { show = id; detected = id; original = id }
     
     type SectionEvent = {
         id: Guid
@@ -57,18 +69,19 @@ module Types =
     | RemoveSectionLabel of Bars
     | CancelSection
     | SetSongLength of Bars
+    | ConfirmTrim of Bars
     | Commit
     | Cancel        
             
     type Model = {
         editing: Editing
         songLength: Bars
-        editableBars: Bars
         lyrics: Map<Beats, LyricEvent>
         chords: Map<Beats, ChordEvent>
         sections: Map<Bars, SectionEvent>
     }
     with
+        member this.editableBars = max (Bars 80) this.songLength
         member this.cursor =
             match this.editing with EditingBeat (cursor, _) -> Some cursor | _ -> None
         member this.draft =
@@ -77,6 +90,7 @@ module Types =
             match this.editing with EditingSection (bar, section) -> Some (bar, section) | _ -> None
 
     type RenderContext = {
+        chordView: ChordView
         beatsPerMeasure: Beats
         barsPerRow: Bars
         editableBars: Bars

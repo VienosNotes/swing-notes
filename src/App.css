@@ -44,6 +44,37 @@
 .library button { padding: 8px 6px; color: inherit; border-color: var(--line); }
 .library button:hover { border-color: #659eff; }
 .library .primary { color: white; background: #315cb3; }
+.key-picker summary { cursor: pointer; margin: 5px 0; font-size: 12px; }
+.key-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 2px; margin-top: 5px; }
+.library .key-grid button { padding: 6px 0; font-size: 12px; }
+.key-picker [aria-pressed=true] { color: white; background: #315cb3; }
+.pitch-view { padding: 10px; background: var(--tint); border-radius: 8px; display: grid; gap: 7px; }
+.stepper { display: grid; grid-template-columns: 1fr 32px 40px 32px; align-items: center; }
+.stepper b { text-align: center; font-variant-numeric: tabular-nums; }
+.pitch-view button { padding: 4px; }
+.key-result { display: flex; justify-content: space-between; font-size: 12px; padding: 3px 0; }
+.key-result b { font-size: 14px; }
+.library form { display: flex; align-items: end; gap: 8px; }
+.library form label { flex: 1; min-width: 0; }
+.library form button { padding-inline: 14px; }
+.library .midi-import { background: var(--tint); }
+.library .midi-dialog {
+  box-sizing: border-box;
+  width: min(480px, 95vw);
+  max-height: 92vh;
+  padding: 20px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  font-size: 14px;
+}
+.midi-dialog::backdrop { background: #10142199; }
+.library .midi-dialog h2 { margin: 0; border: none; padding: 0; font-size: 18px; }
+.midi-dialog label, .midi-dialog small, .midi-dialog strong { display: block; margin-top: 10px; }
+.library .midi-dialog strong { font-size: 14px; }
+.midi-list { overflow-y: auto; max-height: 30vh; margin: 12px 0 18px; }
+.midi-list table { width: 100%; text-align: center; border-spacing: 0; }
+.midi-list th { position: sticky; top: 0; background: Canvas; }
+.midi-list th, .midi-list td { padding: 5px; border-bottom: 1px solid var(--line); }
 .library h2 { font-size: 14px; margin: 6px 0 -6px; padding-top: 16px; border-top: 1px solid var(--line); }
 .library nav { display: grid; gap: 4px; max-height: 28vh; overflow: auto; }
 .library nav button { text-align: left; background: transparent; border-color: transparent; padding: 8px; }
