@@ -74,6 +74,9 @@ test('simplify only the sheet, persist personal rules and edit the full transpos
   change('置換後', 'D7')
   fireEvent.click(screen.getByText('登録'))
   expect(beat().textContent).toBe('D7')
+  fireEvent.click(screen.getByText('演奏モード'))
+  expect(screen.getByRole('main').textContent).toBe('D7D')
+  fireEvent.click(screen.getByText('編集に戻る'))
   expect((await store.load()).active.revision).toBe(1)
   fireEvent.click(beat())
   const input = await waitFor(() => {

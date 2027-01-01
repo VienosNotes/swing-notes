@@ -43,6 +43,25 @@ export function useSongs(options) {
   const file = useRef(null)
   const midiFile = useRef(null)
   const [preview, setPreview] = useState(null)
+  const [performing, setPerforming] = useState(false)
+  const enterMode = useRef(null)
+  const exitMode = useRef(null)
+  const restoreFocus = useRef(false)
+
+  useLayoutEffect(() => {
+    if (!performing) {
+      if (restoreFocus.current) enterMode.current.focus()
+      restoreFocus.current = false
+      return
+    }
+    restoreFocus.current = true
+    const escape = event => {
+      if (event.key === 'Escape') setPerforming(false)
+    }
+    document.addEventListener('keydown', escape)
+    exitMode.current.focus()
+    return () => document.removeEventListener('keydown', escape)
+  }, [performing])
 
   const open = React.useCallback((row, imported, prefs = standard) => {
     const data = row?.song ?? imported
@@ -183,10 +202,17 @@ export function useSongs(options) {
           }} />
       </label>
     )
-    return <aside className="library">
+    return <>
+    {performing && <header className="performance-header">
+      <button ref={exitMode} onClick={() => setPerforming(false)} title="編集に戻る (Esc)">編集に戻る</button>
+      {error && <span role="alert">{error}</span>}
+    </header>}
+    <aside className="library" hidden={performing}>
       <header><strong>Swing Notes</strong><span role="status">{status}</span></header>
       {error && <p role="alert">{error}</p>}
       <fieldset disabled={locked}>
+        <button ref={enterMode} className="primary" disabled={!snapshot.score.length}
+          onClick={() => setPerforming(true)}>演奏モード</button>
         {field('曲名', 'title', '無題の曲')}
         {field('アーティスト', 'artist', '未設定')}
         <KeyPicker key={session.id} value={meta.key}
@@ -256,6 +282,7 @@ export function useSongs(options) {
           setPreview(null)
         })} />}
     </aside>
+    </>
   }
-  return { model: active?.model ?? initial, view: summary.sheet, dispatch, render, busy: busy || !!preview, ready: !!active }
+  return { model: active?.model ?? initial, view: summary.sheet, dispatch, render, performing, busy: busy || !!preview, ready: !!active }
 }

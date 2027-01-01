@@ -96,6 +96,7 @@ module Main =
 
     type Library = {
         view: ChordView
+        performing: bool
         ready: bool
         busy: bool
         model: Model
@@ -124,19 +125,22 @@ module Main =
             chordView = library.view
             beatsPerMeasure = beatsPerMeasure
             barsPerRow = Bars 4
-            editableBars = model.editableBars
+            editableBars = if library.performing then model.songLength else model.editableBars
             dispatch = dispatch
         }
         
         Html.div [
-            prop.className "workspace"
+            prop.className (if library.performing then "workspace performing" else "workspace")
             prop.children [
                 library.render()
                 Html.main [
                     prop.className "sheet"
                     if library.busy then prop.custom ("inert", "")
                     if library.ready then
-                        prop.children [sectionView defaultCtx model]
+                        prop.children [
+                            if library.performing then performanceView defaultCtx model
+                            else sectionView defaultCtx model
+                        ]
                 ]
             ]
         ]

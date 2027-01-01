@@ -1,6 +1,6 @@
 import { test, expect } from 'vitest'
 import 'fake-indexeddb/auto'
-import { fireEvent, screen } from '@testing-library/react'
+import { fireEvent, screen, within } from '@testing-library/react'
 
 test('edit sections without moving an existing chord', async () => {
   const root = document.createElement('div')
@@ -32,6 +32,22 @@ test('edit sections without moving an existing chord', async () => {
   fireEvent.click(screen.getByText('追加'))
   expect(screen.getByText('#3')).toBeTruthy()
   expect(screen.getByText('#6')).toBeTruthy()
+  const perform = screen.getByText('演奏モード')
+  fireEvent.click(perform)
+  const sheet = screen.getByRole('main')
+  expect(screen.queryByRole('complementary')).toBeNull()
+  expect(sheet.querySelector('button, input, .row-number')).toBeNull()
+  expect(sheet.textContent).not.toMatch(/Beats|セクション/)
+  expect(screen.getByRole('heading', { name: 'サビ' })).toBeTruthy()
+  expect(sheet.querySelectorAll('.performance-row')).toHaveLength(3)
+  expect(sheet.querySelectorAll('.pulse')).toHaveLength(32)
+  expect(screen.getByText('あ').style.gridColumn).toBe('5 / 17')
+  fireEvent.click(within(sheet).getByText('Am'))
+  expect(sheet.querySelector('input')).toBeNull()
+  fireEvent.keyDown(document, { key: 'Escape' })
+  expect(document.activeElement).toBe(perform)
+  fireEvent.click(perform)
+  fireEvent.click(screen.getByText('編集に戻る'))
   fireEvent.click(screen.getByText('サビ'))
   fireEvent.change(screen.getByLabelText('セクション名'), { target: { value: 'Bメロ' } })
   fireEvent.click(screen.getByText('保存'))

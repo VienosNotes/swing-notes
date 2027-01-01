@@ -156,3 +156,44 @@
 .section-editor button[type=submit] { background: #315cb3; color: white; }
 .section-editor button:disabled { opacity: .5; cursor: default; }
 .remove-section { margin-left: auto; background: #e8545426; color: inherit; }
+
+.performing { display: block; height: 100dvh; overflow-y: auto; }
+.performance-header {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 5px 12px;
+  background: Canvas;
+  color: CanvasText;
+  border-bottom: 1px solid var(--line);
+  font-size: 13px;
+}
+.performance-header button { padding: 5px 12px; color: inherit; border-color: var(--line); }
+.performing .sheet { padding: 6px 12px 24px; }
+.performance-score { width: clamp(768px, 100%, 960px); text-align: left; }
+.performance-score h2 {
+  margin: 10px 0 4px;
+  padding: 1px 8px;
+  font-size: 14px;
+  background: var(--tint);
+  border-left: 3px solid #659eff;
+  overflow-wrap: anywhere;
+}
+.performance-row { display: grid; margin-bottom: 7px; }
+.performance-row span { padding-inline: 4px; overflow-wrap: anywhere; white-space: pre-wrap; }
+.performance-row .words { grid-row: 1; font-size: 15px; line-height: 1.4; }
+.performance-row .pulse {
+  grid-row: 2;
+  min-height: 28px;
+  background: var(--tint);
+  border-left: 1px solid var(--line);
+}
+.performance-row .downbeat { border-left: 2px solid #8191aa; }
+.performance-row .shape {
+  grid-row: 2;
+  align-self: center;
+  font: italic 700 18px/1.25 Merriweather, serif;
+}
