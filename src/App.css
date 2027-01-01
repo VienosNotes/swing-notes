@@ -173,16 +173,26 @@
 }
 .performance-header button { padding: 5px 12px; color: inherit; border-color: var(--line); }
 .performing .sheet { padding: 6px 12px 24px; }
-.performance-score { width: clamp(768px, 100%, 960px); text-align: left; }
-.performance-score h2 {
-  margin: 10px 0 4px;
-  padding: 1px 8px;
+.performance-score {
+  --section-width: 0px;
+  width: clamp(768px, 100%, calc(960px + var(--section-width)));
+  text-align: left;
+}
+.performance-score:has(.section-start) { --section-width: clamp(80px, 10vw, 104px); }
+.performance-row { display: grid; margin-bottom: 7px; }
+.performance-row + .section-start { padding-top: 8px; }
+.performance-row h2 {
+  grid-column: 1;
+  grid-row: 2;
+  align-self: center;
+  margin: 0 8px 0 0;
+  padding: 4px 6px;
   font-size: 14px;
+  line-height: 20px;
   background: var(--tint);
   border-left: 3px solid #659eff;
   overflow-wrap: anywhere;
 }
-.performance-row { display: grid; margin-bottom: 7px; }
 .performance-row span { padding-inline: 4px; overflow-wrap: anywhere; white-space: pre-wrap; }
 .performance-row .words { grid-row: 1; font-size: 15px; line-height: 1.4; }
 .performance-row .pulse {

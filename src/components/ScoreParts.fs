@@ -281,7 +281,9 @@ let private performanceRow ctx (model: Model) row =
     let beats = ctx.beatsPerMeasure.v
     let start = row.first.v * beats
     let count = row.count * beats
-    let column i = row.padding * beats + i + 1
+    let section = Map.tryFind row.first model.sections
+    // Reserve the first column on every row so the beats stay aligned.
+    let column i = row.padding * beats + i + 2
 
     // Let each entry use the space up to the next entry in its own lane.
     let lane (className: string) lookup =
@@ -299,9 +301,12 @@ let private performanceRow ctx (model: Model) row =
             ] ]
 
     Html.div [
-        prop.className "performance-row"
-        prop.style [ style.custom ("gridTemplateColumns", $"repeat({ctx.barsPerRow.v * beats}, minmax(0, 1fr))") ]
+        prop.className (if section.IsSome then "performance-row section-start" else "performance-row")
+        prop.style [ style.custom ("gridTemplateColumns", $"var(--section-width) repeat({ctx.barsPerRow.v * beats}, minmax(0, 1fr))") ]
         prop.children [
+            match section with
+            | Some label -> yield Html.h2 label.name
+            | None -> ()
             for i in 0 .. count - 1 do
                 yield Html.div [
                     prop.className (if i % beats = 0 then "pulse downbeat" else "pulse")
@@ -316,10 +321,7 @@ let performanceView ctx (model: Model) =
     Html.div [
         prop.className "performance-score"
         prop.children [
-            for row in layoutRows ctx model.sections do
-                match Map.tryFind row.first model.sections with
-                | Some section -> Html.h2 section.name
-                | None -> ()
+            for row in layoutRows ctx model.sections ->
                 performanceRow ctx model row
         ]
     ]
